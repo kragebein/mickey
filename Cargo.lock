@@ -1873,6 +1873,7 @@ name = "mickey-config"
 version = "0.6.0"
 dependencies = [
  "serde",
+ "tempfile",
  "toml",
 ]
 

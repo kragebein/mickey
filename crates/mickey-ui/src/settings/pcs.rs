@@ -20,7 +20,7 @@ pub(super) struct Nearby {
 /// `mickey discover --lines`: name, address, fingerprint per line. Empty
 /// when Mickey cannot say.
 pub(super) fn load_nearby() -> Vec<Nearby> {
-    parse_nearby(&crate::mickey::ask(&["discover", "--lines"]).unwrap_or_default())
+    parse_nearby(&crate::mickey::query(&["discover", "--lines"]).unwrap_or_default())
 }
 
 pub(super) fn parse_nearby(text: &str) -> Vec<Nearby> {
@@ -47,7 +47,7 @@ pub(super) fn pairing_with(answer: &str) -> Option<String> {
 }
 
 pub(super) fn load_peers() -> Result<Peers, String> {
-    let text = crate::mickey::ask(&["peers"])?;
+    let text = crate::mickey::query(&["peers"])?;
     Peers::from_text(&text).ok_or_else(|| format!("mickey peers answered `{text}`"))
 }
 

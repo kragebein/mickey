@@ -52,5 +52,5 @@ Extract the ZIP inside the directory shown in the Plugins tab. The ZIP contains
 the ID directory. Focus events require a running Mickey source on the controller
 PC (the default configuration also allows it to receive input).
 
-The [Monitor input plugin](../plugins/monitor-input/README.md) is a complete
+The [KVM Switch plugin](../plugins/monitor-input/README.md) is a complete
 example with native Windows and Linux backends and a separate settings window.

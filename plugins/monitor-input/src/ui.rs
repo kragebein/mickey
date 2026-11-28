@@ -171,7 +171,7 @@ impl eframe::App for Editor {
             }
         }
         egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("Monitor input");
+            ui.heading("KVM Switch");
             ui.separator();
             if let Some(devices) = &self.devices {
                 let form = &mut self.settings;
@@ -207,7 +207,7 @@ impl eframe::App for Editor {
                     if ui.add_enabled(valid, egui::Button::new("Apply")).clicked() {
                         self.notice = match settings::save(form) {
                             Ok(()) => {
-                                "Saved. Enable Monitor input in Mickey’s Plugins tab to switch on handoff.".into()
+                                "Saved. Enable KVM Switch in Mickey’s Plugins tab to switch on handoff.".into()
                             }
                             Err(err) => format!("Could not save: {err}"),
                         };
@@ -236,7 +236,7 @@ impl eframe::App for Editor {
 pub fn window() -> ExitCode {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Mickey · Monitor input")
+            .with_title("Mickey · KVM Switch")
             .with_app_id("mickey-monitor-input-settings")
             .with_inner_size([590.0, 385.0]),
         ..Default::default()

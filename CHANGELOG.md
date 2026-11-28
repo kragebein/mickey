@@ -11,7 +11,7 @@ only: no arrows or emoji, which Mickey's font may not have.
 
 ## Unreleased
 
-- The optional Monitor input plugin switches a shared monitor when you move between two PCs.
+- The optional KVM Switch plugin switches a shared monitor when you move between two PCs.
 
 - You can turn desktop plugins on or off and open their settings in the Plugins tab.
 

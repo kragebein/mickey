@@ -1,7 +1,7 @@
 {
   "api": 1,
   "id": "monitor-input",
-  "name": "Monitor input",
-  "version": "0.1.0",
+  "name": "KVM Switch",
+  "version": "0.1.1",
   "settings": true
 }

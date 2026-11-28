@@ -2,8 +2,6 @@
 use crate::settings::{self, Setup};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 pub type Choices = Vec<(String, String)>;
@@ -25,25 +23,17 @@ pub struct Devices {
 
 fn exchange(peer: &str, local: &Snapshot) -> Result<Option<Snapshot>, String> {
     let bytes = serde_json::to_vec(local).map_err(|e| e.to_string())?;
-    let mut child = crate::command()?
-        .args(["plugins", "exchange", "monitor-input", peer])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let written = child.stdin.take().expect("piped stdin").write_all(&bytes);
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    written.map_err(|e| e.to_string())?;
-    serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
+    let text = mickey_config::process::query(
+        crate::command()?.args(["plugins", "exchange", "monitor-input", peer]),
+        Some(&bytes),
+        Duration::from_secs(8),
+    )?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
 pub fn scan(own: &str, local: &Choices) -> Result<Devices, String> {
-    let pcs: Choices =
-        serde_json::from_str(&crate::ask(&["peers", "--keys"])?).map_err(|e| e.to_string())?;
+    let peers = crate::ask(&["peers", "--keys"])
+        .and_then(|text| serde_json::from_str::<Choices>(&text).map_err(|e| e.to_string()));
     let db = settings::load()?;
     let mut devices = Devices {
         own: own.into(),
@@ -52,6 +42,10 @@ pub fn scan(own: &str, local: &Choices) -> Result<Devices, String> {
         revisions: BTreeMap::new(),
         warnings: Vec::new(),
     };
+    let pcs = peers.unwrap_or_else(|e| {
+        devices.warnings.push(e);
+        Vec::new()
+    });
     for (name, key) in pcs {
         if key == own || devices.peers.iter().any(|(p, _)| p == &key) {
             continue;
@@ -95,7 +89,22 @@ pub fn scan(own: &str, local: &Choices) -> Result<Devices, String> {
     Ok(devices)
 }
 
-pub fn inventory() -> Result<Choices, String> {
+pub fn inventory(_read_inputs: bool) -> Result<Choices, String> {
+    #[cfg(windows)]
+    let mut rows: Choices = {
+        use std::os::windows::process::CommandExt;
+        let mut cmd =
+            std::process::Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
+        cmd.creation_flags(0x0800_0000).arg("inspect-monitors");
+        if _read_inputs {
+            cmd.arg("--inputs");
+        }
+        let text = mickey_config::process::query(&mut cmd, None, Duration::from_secs(10)).map_err(
+            |e| format!("Windows monitor discovery: {e}. Use Refresh devices to retry."),
+        )?;
+        serde_json::from_str(&text).map_err(|e| e.to_string())?
+    };
+    #[cfg(not(windows))]
     let mut rows = crate::display::choices()?;
     // Bound advertisements even on hosts with many adapters or long driver error messages.
     rows.retain(|(id, _)| id.len() <= 128);
@@ -111,7 +120,9 @@ pub fn follow(own: String) {
     let mut last_scan = None;
     loop {
         if last_scan.is_none_or(|at: Instant| at.elapsed() >= Duration::from_secs(60)) {
-            inventory = self::inventory().unwrap_or_default();
+            if let Ok(found) = self::inventory(false) {
+                inventory = found;
+            }
             last_scan = Some(Instant::now());
         }
         if let Err(err) = scan(&own, &inventory) {

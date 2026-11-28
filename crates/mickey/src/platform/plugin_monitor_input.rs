@@ -105,10 +105,14 @@ fn monitor_groups() -> Result<Vec<MonitorGroup>, String> {
     Ok(groups)
 }
 
-pub(crate) fn choices() -> Result<Vec<(String, String)>, String> {
+pub(crate) fn choices(read_inputs: bool) -> Result<Vec<(String, String)>, String> {
     let mut options = Vec::new();
     for group in monitor_groups()? {
         for (device, description, handle) in group.monitors() {
+            if !read_inputs {
+                options.push((device.clone(), format!("{description} · {device}")));
+                continue;
+            }
             let mut value = 0;
             // SAFETY: the group owns the handle and value is writable.
             let ok = unsafe {

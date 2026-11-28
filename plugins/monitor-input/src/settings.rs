@@ -215,7 +215,12 @@ fn update(
         .write(true)
         .open(path.with_extension("lock"))
         .map_err(|e| e.to_string())?;
-    lock.lock().map_err(|e| e.to_string())?;
+    lock.try_lock().map_err(|e| match e {
+        fs::TryLockError::WouldBlock => {
+            "Another KVM settings update is in progress. Try again.".to_string()
+        }
+        fs::TryLockError::Error(e) => e.to_string(),
+    })?;
     let mut db = read(path)?;
     if edit(&mut db)? {
         let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;

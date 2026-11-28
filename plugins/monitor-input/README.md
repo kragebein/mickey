@@ -39,6 +39,12 @@ pair. The upgrade keeps the old settings file and writes shared revisions to a s
 its rows after upgrading. Incoming keyboard departures are interpreted as a
 return to the paired partner, as in the original two-PC setup.
 
+On Windows, opening the editor lists physical monitors by name and device
+identifier. **Refresh devices** also asks each monitor for its current input.
+If Windows display discovery takes too long, the editor reports the timeout
+and lets you retry. Saved mappings remain available when peer discovery
+times out.
+
 ## Build and package
 
 Run these commands from the repository root on Linux. The result extracts to

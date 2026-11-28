@@ -5,12 +5,15 @@ use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-fn scan(cached: Option<Choices>) -> Receiver<Result<Devices, String>> {
+fn scan(cached: Option<Choices>, read_inputs: bool) -> Receiver<Result<Devices, String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result = (|| {
             let own = crate::ask(&["id", "--key"])?;
-            let (local, warning) = match cached.map(Ok).unwrap_or_else(sync::inventory) {
+            let (local, warning) = match cached
+                .map(Ok)
+                .unwrap_or_else(|| sync::inventory(read_inputs))
+            {
                 Ok(rows) => (rows, None),
                 Err(e) => (Vec::new(), Some(e)),
             };
@@ -69,7 +72,7 @@ impl Editor {
         Self {
             own_name,
             devices: None,
-            scanning: Some(scan(None)),
+            scanning: Some(scan(None, false)),
             next_scan: Instant::now(),
             peer: String::new(),
             base: None,
@@ -94,9 +97,13 @@ impl Editor {
     }
 
     fn poll(&mut self) {
-        if let Some(rx) = &self.scanning
-            && let Ok(result) = rx.try_recv()
-        {
+        if let Some(result) = self.scanning.as_ref().and_then(|rx| match rx.try_recv() {
+            Ok(v) => Some(v),
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => Some(Err(
+                "Device discovery stopped. Refresh devices to retry.".into(),
+            )),
+        }) {
             self.scanning = None;
             self.next_scan = Instant::now() + Duration::from_secs(5);
             match result {
@@ -129,7 +136,7 @@ impl Editor {
                 .as_ref()
                 .and_then(|d| d.monitors.get(&d.own))
                 .cloned();
-            self.scanning = Some(scan(local));
+            self.scanning = Some(scan(local, false));
         }
     }
 
@@ -314,7 +321,7 @@ impl eframe::App for Editor {
                     )
                     .clicked()
                 {
-                    self.scanning = Some(scan(None))
+                    self.scanning = Some(scan(None, true))
                 }
                 if !self.notice.is_empty() {
                     ui.label(&self.notice);

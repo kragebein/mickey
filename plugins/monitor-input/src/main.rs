@@ -41,11 +41,12 @@ fn command() -> Result<Command, String> {
 }
 
 fn ask(args: &[&str]) -> Result<String, String> {
-    let output = command()?.args(args).output().map_err(|e| e.to_string())?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    mickey_config::process::query(
+        command()?.args(args),
+        None,
+        std::time::Duration::from_secs(8),
+    )
+    .map_err(|e| format!("mickey {}: {e}", args.join(" ")))
 }
 
 fn run() -> Result<(), String> {
@@ -88,6 +89,13 @@ fn main() -> ExitCode {
     let result = match std::env::args().nth(1).as_deref() {
         Some("settings") => return ui::window(),
         Some("run") => run(),
+        #[cfg(windows)]
+        Some("inspect-monitors") => display::choices(
+            std::env::args().nth(2).as_deref() == Some("--inputs"),
+        )
+        .and_then(|rows| {
+            serde_json::to_writer(std::io::stdout().lock(), &rows).map_err(|e| e.to_string())
+        }),
         _ => Err("expected run or settings".into()),
     };
     if let Err(err) = result {

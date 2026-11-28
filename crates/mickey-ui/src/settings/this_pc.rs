@@ -36,7 +36,7 @@ impl Settings {
         );
         ui.checkbox(&mut form.controlled, i18n::t("this_pc.controlled"));
         let mut wanted = self.autostart;
-        let busy = self.autostart_change.is_some();
+        let busy = self.initializing || self.autostart_change.is_some();
         let changed = ui
             .add_enabled(
                 !busy,

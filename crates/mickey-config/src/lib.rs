@@ -17,6 +17,7 @@ mod hotkeys;
 pub mod i18n;
 mod interface;
 pub mod peers;
+pub mod process;
 pub mod version;
 
 pub use audio::{Audio, SoundMode, now_seconds};

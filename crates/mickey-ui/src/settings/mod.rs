@@ -19,7 +19,50 @@ use crate::layout;
 use eframe::egui;
 use mickey_config::peers::Peers;
 use mickey_config::{self as config, Config};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
+
+struct Startup {
+    fingerprint: String,
+    key: Option<String>,
+    autostart: bool,
+    update: Option<String>,
+}
+
+struct PcSnapshot {
+    startup: Option<Startup>,
+    peers: Result<Peers, String>,
+    nearby: Vec<Nearby>,
+}
+
+fn refresh_pcs(initial: bool) -> Receiver<PcSnapshot> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let startup = initial.then(|| {
+            // Opening settings after Quit starts Mickey as it would start at login.
+            if crate::mickey::query(&["status"]).is_err()
+                && let Err(err) = crate::mickey::query(&["start"])
+            {
+                eprintln!("mickey-ui: cannot start Mickey: {err}");
+            }
+            Startup {
+                fingerprint: crate::mickey::query(&["id"])
+                    .unwrap_or_else(|_| i18n::t("this_pc.fingerprint_missing").into()),
+                key: crate::mickey::query(&["id", "--key"]).ok(),
+                autostart: crate::mickey::query(&["autostart", "status"]).is_ok_and(|s| s == "on"),
+                update: crate::mickey::query(&["update", "status"])
+                    .ok()
+                    .and_then(|s| config::version::checked(&s)),
+            }
+        });
+        let _ = tx.send(PcSnapshot {
+            startup,
+            peers: load_peers(),
+            nearby: load_nearby(),
+        });
+    });
+    rx
+}
 
 pub struct Settings {
     form: Form,
@@ -36,12 +79,14 @@ pub struct Settings {
     /// What the running Mickey said about the PCs; `Err` says why not.
     peers: Result<Peers, String>,
     asked: Instant,
+    refreshing: Option<Receiver<PcSnapshot>>,
+    initializing: bool,
     /// The PC being paired from the Connect button, and since when: once it
     /// is online, the Layout tab opens to place it (#119).
     pairing: Option<(String, Instant)>,
     drag: layout::Drag,
     tab: Tab,
-    plugins: Option<Result<serde_json::Value, String>>,
+    plugins: plugins::Plugins,
     message: String,
     /// A hotkey being recorded: its row, and where `mickey record` answers.
     recording: Option<(usize, std::sync::mpsc::Receiver<Result<String, String>>)>,
@@ -92,28 +137,24 @@ impl Settings {
         Settings {
             saved: form.clone(),
             form,
-            fingerprint: crate::mickey::ask(&["id"])
-                .unwrap_or_else(|_| i18n::t("this_pc.fingerprint_missing").into()),
-            own_key: crate::mickey::ask(&["id", "--key"])
-                .ok()
-                .map(|key| key.trim().to_string()),
+            fingerprint: String::new(),
+            own_key: None,
+            refreshing: Some(refresh_pcs(true)),
+            initializing: true,
             confirm_remove: None,
-            peers: load_peers(),
+            peers: Ok(Peers::default()),
             asked: Instant::now(),
             pairing: None,
             drag: layout::Drag::default(),
             tab: Tab::ThisPc,
-            plugins: None,
+            plugins: Default::default(),
             mascot: None,
             recording: None,
             typing: None,
-            nearby: load_nearby(),
-            autostart: crate::mickey::ask(&["autostart", "status"])
-                .is_ok_and(|answer| answer.trim() == "on"),
+            nearby: vec![],
+            autostart: false,
             autostart_change: None,
-            update: crate::mickey::ask(&["update", "status"])
-                .ok()
-                .and_then(|answer| mickey_config::version::checked(answer.trim())),
+            update: None,
             updating: None,
             message,
             config_changed: config_time(),
@@ -145,12 +186,35 @@ impl Settings {
         }
         // Every second while a pairing is on, so the Layout tab opens soon
         // after the owner accepts; every 5 s otherwise.
-        let every = if self.pairing.is_some() { 1 } else { 5 };
-        if self.asked.elapsed() > Duration::from_secs(every) {
-            self.peers = load_peers();
-            self.nearby = load_nearby();
+        if let Some(rx) = &self.refreshing {
+            match rx.try_recv() {
+                Ok(snapshot) => {
+                    if let Some(initial) = snapshot.startup {
+                        self.fingerprint = initial.fingerprint;
+                        self.own_key = initial.key;
+                        self.autostart = initial.autostart;
+                        self.update = initial.update;
+                    }
+                    self.peers = snapshot.peers;
+                    self.nearby = snapshot.nearby;
+                    self.follow_pairing();
+                }
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => self.peers = Err("PC discovery stopped".into()),
+            }
+            self.initializing = false;
+            self.refreshing = None;
             self.asked = Instant::now();
-            self.follow_pairing();
+        }
+        let every = if self.pairing.is_some() {
+            1
+        } else if self.tab == Tab::Layout && self.peers.is_err() {
+            2
+        } else {
+            5
+        };
+        if self.asked.elapsed() >= Duration::from_secs(every) {
+            self.refreshing = Some(refresh_pcs(false));
         }
     }
 
@@ -382,14 +446,6 @@ impl Settings {
     /// Layout: where each PC's screens sit.
     fn layout_tab(&mut self, ui: &mut egui::Ui, canvas: egui::Vec2) {
         let form = &mut self.form;
-        // Mickey may still be starting: ask again every 2 s.
-        if self.peers.is_err() && self.asked.elapsed() > Duration::from_secs(2) {
-            self.peers = load_peers();
-            self.asked = Instant::now();
-        }
-        if self.peers.is_err() {
-            ui.ctx().request_repaint_after(Duration::from_secs(2));
-        }
         match &self.peers {
             Ok(_) => ui.weak(i18n::t("layout.drag_hint")),
             Err(err) => ui.colored_label(

@@ -3,8 +3,7 @@
 
 use std::process::Command;
 
-/// Runs `mickey <args>`: what it printed, or what it said went wrong.
-pub fn run(args: &[&str]) -> Result<String, String> {
+fn command(args: &[&str]) -> Result<Command, String> {
     let exe = std::env::current_exe().map_err(|err| err.to_string())?;
     let mut command =
         Command::new(exe.with_file_name(format!("mickey{}", std::env::consts::EXE_SUFFIX)));
@@ -16,7 +15,21 @@ pub fn run(args: &[&str]) -> Result<String, String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let output = command.output().map_err(|err| err.to_string())?;
+    Ok(command)
+}
+
+/// A short query. Run it on a worker when the window is already open.
+pub fn query(args: &[&str]) -> Result<String, String> {
+    mickey_config::process::query(
+        &mut command(args)?,
+        None,
+        std::time::Duration::from_secs(10),
+    )
+    .map_err(|e| format!("mickey {}: {e}", args.join(" ")))
+}
+
+pub fn run(args: &[&str]) -> Result<String, String> {
+    let output = command(args)?.output().map_err(|err| err.to_string())?;
     match output.status.success() {
         true => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),
         false => Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),

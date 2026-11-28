@@ -125,10 +125,18 @@ pub(crate) fn choices() -> Result<Vec<(String, String)>, String> {
     Ok(options)
 }
 
-pub(super) fn switch(selector: &str, input: u8) -> Result<(), String> {
-    // Enumerate again on every switch because Windows can recreate the
-    // display handles when the monitor changes input.
+pub(super) fn switch(targets: &[(String, u8)]) -> Result<(), String> {
+    // Resolve this handoff against a single topology before any input change can renumber displays.
     let groups = monitor_groups()?;
+    for (selector, input) in targets {
+        if let Err(err) = switch_one(&groups, selector, *input) {
+            eprintln!("KVM Switch: {selector}: {err}")
+        }
+    }
+    Ok(())
+}
+
+fn switch_one(groups: &[MonitorGroup], selector: &str, input: u8) -> Result<(), String> {
     let mut matches =
         groups
             .iter()

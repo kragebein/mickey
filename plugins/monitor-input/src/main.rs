@@ -13,12 +13,13 @@ mod display {
     pub(super) fn choices() -> Result<Vec<(String, String)>, String> {
         Err("monitor input control requires Windows or Linux".into())
     }
-    pub(super) fn switch(_: &str, _: u8) -> Result<(), String> {
+    pub(super) fn switch(_: &[(String, u8)]) -> Result<(), String> {
         Err("monitor input control requires Windows or Linux".into())
     }
 }
 
 mod settings;
+mod sync;
 mod ui;
 
 #[cfg(test)]
@@ -27,15 +28,20 @@ use settings::{input_code, input_for_event, input_name};
 use std::io::BufRead;
 use std::process::{Command, ExitCode};
 
-fn ask(args: &[&str]) -> Result<String, String> {
+fn command() -> Result<Command, String> {
     let exe = std::env::var_os("MICKEY_BIN").ok_or("Open this plugin through Mickey settings.")?;
+    #[allow(unused_mut)]
     let mut command = Command::new(exe);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let output = command.args(args).output().map_err(|e| e.to_string())?;
+    Ok(command)
+}
+
+fn ask(args: &[&str]) -> Result<String, String> {
+    let output = command()?.args(args).output().map_err(|e| e.to_string())?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }
@@ -44,23 +50,38 @@ fn ask(args: &[&str]) -> Result<String, String> {
 
 fn run() -> Result<(), String> {
     let own = ask(&["id", "--key"])?;
+    let identity = own.clone();
+    std::thread::spawn(move || sync::follow(identity));
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
-        let Some(form) = settings::load()? else {
-            continue;
-        };
-        if !form.controller.eq_ignore_ascii_case(&own) || form.other_pc.eq_ignore_ascii_case(&own) {
-            continue;
+        let mut targets = Vec::new();
+        for setup in settings::load()?.setups {
+            switch_mapped(&setup, &own, &line, |monitor, input| {
+                targets.push((monitor.to_owned(), input))
+            });
         }
-        let here = input_code(&form.controller_input)?;
-        let away = input_code(&form.other_input)?;
-        if let Some(input) = input_for_event(&line, &form.other_pc, here, away)
-            && let Err(err) = display::switch(&form.monitor, input)
+        if !targets.is_empty()
+            && let Err(err) = display::switch(&targets)
         {
-            eprintln!("monitor-input: {err}");
+            eprintln!("KVM Switch: {err}")
         }
     }
     Ok(())
+}
+
+fn switch_mapped(setup: &settings::Setup, own: &str, line: &str, mut switch: impl FnMut(&str, u8)) {
+    let Some(index) = setup.pcs.iter().position(|pc| pc == own) else {
+        return;
+    };
+    let Some(side) = input_for_event(line, &setup.pcs[1 - index], 0, 1) else {
+        return;
+    };
+    let destination = if side == 0 { index } else { 1 - index };
+    for monitor in setup.monitors.iter().filter(|m| m.controller == own) {
+        if let Ok(input) = input_code(&monitor.inputs[destination]) {
+            switch(&monitor.monitor, input)
+        }
+    }
 }
 
 fn main() -> ExitCode {

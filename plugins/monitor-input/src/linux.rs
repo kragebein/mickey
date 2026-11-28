@@ -62,12 +62,23 @@ pub(crate) fn choices() -> Result<Vec<(String, String)>, String> {
     Ok(options)
 }
 
-pub(super) fn switch(selector: &str, input: u8) -> Result<(), String> {
-    let path = devices()?
-        .remove(selector)
-        .ok_or_else(|| format!("unknown monitor {selector:?}; run list"))?;
+pub(super) fn switch(targets: &[(String, u8)]) -> Result<(), String> {
+    let adapters = devices()?;
+    for (selector, input) in targets {
+        match adapters.get(selector) {
+            Some(path) => {
+                if let Err(e) = switch_one(path, *input) {
+                    eprintln!("KVM Switch: {selector}: {e}")
+                }
+            }
+            None => eprintln!("KVM Switch: {selector} is disconnected"),
+        }
+    }
+    Ok(())
+}
+fn switch_one(path: &Path, input: u8) -> Result<(), String> {
     let mut device =
-        ddc_i2c::from_i2c_device(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+        ddc_i2c::from_i2c_device(path).map_err(|err| format!("{}: {err}", path.display()))?;
     device
         .set_vcp_feature(0x60, input.into())
         .map_err(|err| format!("{}: {err}", path.display()))

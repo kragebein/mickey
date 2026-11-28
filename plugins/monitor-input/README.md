@@ -1,33 +1,43 @@
 # KVM Switch
 
-Move Mickey's keyboard and mouse between two paired PCs and a shared monitor
-follows. The controller sends DDC/CI input-source commands over its own
-display cable. Windows uses the physical monitor API and Linux uses I²C
-display adapters. Both directions work with the keyboard on either PC.
+KVM Switch moves one or more shared displays with Mickey’s keyboard and mouse
+between two paired PCs. Each display has its own controller PC and an input
+for each computer. Choose whichever PC can send DDC/CI commands to that
+display. Windows uses the physical monitor API and Linux uses I²C display
+adapters. Check DDC/CI in the monitor menu and Linux device permissions if
+a display does not respond. Some monitors stop accepting commands over an
+inactive input.
 
 ## Set up
 
-1. Use a Mickey build with plugin API 1. In the usual two-way configuration,
-   either PC can be the controller. Choose the PC whose connection can send
-   DDC/CI to the monitor. For a laptop behind a dock that blocks DDC/CI,
-   choose the directly connected desktop. Enable DDC/CI in the monitor menu
-   if the monitor has that setting. Linux also needs access to the monitor's
-   I²C device.
-2. On the controller, extract the plugin ZIP into the directory shown by
-   **Settings → Plugins**, then choose **Refresh plugins**. On Windows, open
-   Mickey settings from the Start menu in your regular desktop session.
-3. Choose **Configure** beside **KVM Switch**. Set **Controller PC** to
-   this PC and **Other PC** to its paired partner. Choose the shared monitor
-   and the port each PC is physically connected to, for example **HDMI-1**
-   for the desktop and **DP** for the laptop. Choose **Apply**.
-4. Enable **KVM Switch** on the controller. Use your usual Mickey handoff
-   hotkey and switch back to check both inputs. Only the controller needs
-   the plugin. Disabling it preserves the port assignments.
+1. Update Mickey on **both PCs** to a build with the plugin snapshot exchange.
+   Install KVM Switch 0.2.0 or later on each PC by extracting the ZIP into the
+   folder shown under **Settings → Plugins**. For an upgrade, close the plugin
+   window and disable the old plugin before replacing its folder. On Windows,
+   open Mickey settings from the Start menu in the regular desktop session.
+2. On each PC, select **Refresh plugins** and enable **KVM Switch**. The
+   plugins exchange their monitor lists over Mickey’s authenticated data link.
+   Both PCs should use Mickey’s normal two-way configuration.
+3. Open **Configure** on either PC and choose its paired partner. Use
+   **Add monitor** for each shared display. In each row select a controller,
+   choose a monitor from that controller’s list, and select the actual port
+   wired to each named PC. For example, two monitors can both use Fedora as
+   controller while using different HDMI and DisplayPort assignments.
+4. Select **Apply**. The editor shows **Setup saved on both PCs** after the
+   partner confirms it. Use the usual Mickey handoff hotkey to switch all
+   mapped monitors. Each controller writes only to its own rows. Remove a row
+   and apply to stop switching a particular display.
 
-The other PC must send Mickey focus notifications. An incoming keyboard
-leaving the controller is interpreted as a return to its paired partner.
-This mapping is intended for a two-PC setup. Monitors that stop accepting
-DDC/CI over an inactive input may only switch in one direction.
+Port assignments are keyed by PC identity and look the same from either
+editor. A disconnected PC catches up when both plugins run again. A newer
+saved revision wins. If both PCs save from exactly the same revision while
+apart, their public keys break the tie. An open editor with unsaved changes
+asks you to reload before overwriting a newer saved setup.
+
+The previous single-monitor configuration becomes the first row for that
+pair. The upgrade keeps the old settings file and writes shared revisions to a separate file. A pair with two different old setups converges on one revision. Review
+its rows after upgrading. Incoming keyboard departures are interpreted as a
+return to the paired partner, as in the original two-PC setup.
 
 ## Build and package
 
@@ -46,6 +56,3 @@ notices for `x86_64-pc-windows-msvc` and pass
 `target/kvm-switch-windows-x64.zip` as the output. The packager gives the
 executable the standard name for the platform. For other architectures, use
 the target triple for that build.
-
-The plugin reads the same per-user port assignments as the monitor-input
-prototype. Its enable switch is under Mickey's Plugins tab.

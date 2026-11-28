@@ -166,6 +166,7 @@ pub fn run(command: Command) -> Result<(), String> {
             Ok(())
         }
         Command::Status { waybar: true } => follow_for_waybar(),
+        Command::PluginExchange(id, peer) => crate::plugins::exchange::cli(&id, &peer),
         Command::Plugins(action, id) => crate::plugins::run(&action, id.as_deref()),
         Command::Events => follow_events(),
         Command::Status { waybar: false } => {

@@ -1,4 +1,5 @@
 //! Desktop-user plugin host. The elevated Windows input service never runs plugin code.
+pub(crate) mod exchange;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{self, Write};

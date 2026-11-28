@@ -51,3 +51,11 @@ python3 tools/package-plugin.py example-focus/plugin.json build/focus example-fo
 Extract the ZIP inside the directory shown in the Plugins tab. The ZIP contains
 the ID directory. Focus events require a running Mickey source on the controller
 PC (the default configuration also allows it to receive input).
+
+Plugins can exchange a small JSON object with a paired PC using
+`mickey plugins exchange <plugin-id> <peer-public-key>`. Write one compact
+JSON object (up to 16 KiB) to stdin. The command queues it on the encrypted
+peer data link and prints the last object received from that peer for the
+same ID, or `null` if none arrived within 35 seconds. The reply can predate
+the outgoing message. Publish periodically while enabled for discovery and
+reconnects. An older peer ignores the message.

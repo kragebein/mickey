@@ -978,6 +978,20 @@ pub fn run(
             Ok(Wake::Control(request)) if request.order == Order::Discover => {
                 let _ = request.reply.send(found_text(found.as_ref()));
             }
+            Ok(Wake::Control(Request {
+                order: Order::PluginExchange { id, peer, state },
+                reply,
+            })) => {
+                let answer = if !shared.trusted.lock_anyway().is_trusted(&peer) {
+                    "error: PC is not paired".into()
+                } else if let Some(links) = &data_links {
+                    links.plugin_state(peer, &id, &state);
+                    crate::plugins::exchange::latest(peer, &id)
+                } else {
+                    "error: Mickey's peer data link is unavailable".into()
+                };
+                let _ = reply.send(answer);
+            }
             Ok(Wake::Control(request)) if request.order == Order::PeerKeys => {
                 let known: Vec<_> = peers
                     .iter()

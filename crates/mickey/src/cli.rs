@@ -95,6 +95,7 @@ pub enum Command {
         waybar: bool,
     },
     Events,
+    PluginExchange(String, [u8; 32]),
     Plugins(String, Option<String>),
     /// An order for the running source: `go <name>`, `home` or `switcher`.
     Order(String),
@@ -174,6 +175,12 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
         [command, name] if command == "go" => Ok(Command::Order(format!("go {name}"))),
         [command] if command == "status" => Ok(Command::Status { waybar: false }),
+        [cmd, action, id, peer] if cmd == "plugins" && action == "exchange" => {
+            Ok(Command::PluginExchange(
+                id.clone(),
+                crate::hex::decode_key(peer).ok_or("invalid peer key")?,
+            ))
+        }
         [cmd, action]
             if cmd == "plugins" && matches!(action.as_str(), "list" | "host" | "start") =>
         {

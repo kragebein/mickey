@@ -309,6 +309,7 @@ enum Job {
     Audio(Vec<u8>),
     /// Send this to one peer (the switcher, shown there).
     SendTo(usize, Vec<u8>),
+    PluginState([u8; 32], Vec<u8>),
     /// The keyboard went from `from` to `to` (`None`: this PC); the
     /// `crossing`-th move. `asked`: the owner asked for the clipboard
     /// (#437), so it goes even if `to` seems to have it.
@@ -371,6 +372,11 @@ impl DataLinks {
                     }
                     Job::Broadcast(bytes) => {
                         links.retain(|_, link| link.send_bulk(&bytes).is_ok());
+                    }
+                    Job::PluginState(key, bytes) => {
+                        links.retain(|_, link| {
+                            link.peer_key() != &key || link.send_bulk(&bytes).is_ok()
+                        });
                     }
                     Job::SendTo(peer, bytes) => {
                         if let Some(link) = links.get_mut(&peer)
@@ -461,6 +467,12 @@ impl DataLinks {
             crate::net::group::HOTKEYS,
             lines,
         )));
+    }
+
+    pub fn plugin_state(&self, key: [u8; 32], id: &str, state: &str) {
+        let bytes =
+            crate::net::group::tagged(crate::net::group::PLUGIN_STATE, &format!("{id}\n{state}"));
+        let _ = self.jobs.send(Job::PluginState(key, bytes));
     }
 
     /// Gives `peer`, the PC that listens, this PC's audio stream key.

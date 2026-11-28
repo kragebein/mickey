@@ -360,6 +360,10 @@ Mickey's log says what it is doing (never which keys you press):
 `%LOCALAPPDATA%\mickey\mickey.log` on Windows (the previous run's is
 `mickey.log.old`). Add it to an issue when you report a problem.
 
+## Plugins
+
+Manage desktop plugins under Settings → Plugins. [Package format and event API](docs/plugins.md)
+
 ## Known limits
 
 - **Measured on Wi-Fi only.** Between the owner's Windows PC and Arch

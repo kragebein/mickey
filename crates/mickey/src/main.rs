@@ -18,6 +18,7 @@ mod monitors;
 mod net;
 // The Linux build never translates keys for Windows.
 mod platform;
+mod plugins;
 mod run;
 mod source;
 mod target;

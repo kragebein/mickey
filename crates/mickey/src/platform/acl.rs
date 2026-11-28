@@ -147,11 +147,15 @@ const TOKEN_ELEVATION: u32 = 20;
 /// Whether this process runs as administrator (elevated by UAC, or by a
 /// task's highest run level).
 pub fn elevated() -> bool {
+    elevation().unwrap_or(false)
+}
+
+pub fn elevation() -> Option<bool> {
     let mut token = std::ptr::null_mut();
     // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no
     // closing; `token` is a valid out-pointer.
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-        return false;
+        return None;
     }
     let mut elevation = 0u32;
     let mut returned = 0u32;
@@ -168,7 +172,7 @@ pub fn elevated() -> bool {
     } != 0;
     // SAFETY: `token` was opened above and is closed once.
     unsafe { CloseHandle(token) };
-    ok && elevation != 0
+    ok.then_some(elevation != 0)
 }
 
 /// TOKEN_INFORMATION_CLASS's TokenUser: a TOKEN_USER, whose first field

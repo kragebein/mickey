@@ -67,7 +67,11 @@ enum Wake {
     Pick(Result<Option<usize>, String>),
     Control(Request),
     /// A peer's keyboard and mouse came over to this PC, or left.
-    Controlled(bool),
+    Controlled {
+        here: bool,
+        peer: [u8; 32],
+        connection: u64,
+    },
     /// A pick in the tray icon's menu.
     Tray(tray::Click),
     /// The peer at this address placed itself on this PC's desktop.
@@ -188,7 +192,11 @@ fn status_of(focus: Option<usize>, here: bool, update: Option<String>, peers: &[
 /// What the target passes on to the source.
 pub enum TargetNews {
     /// A peer's keyboard and mouse came over to this PC, or left (PRD 0009).
-    Controlled(bool),
+    Controlled {
+        here: bool,
+        peer: [u8; 32],
+        connection: u64,
+    },
     /// The peer at this address placed itself on this PC's desktop.
     Arranged {
         from: std::net::IpAddr,
@@ -348,7 +356,15 @@ pub fn run(
         crate::threads::spawn("target news", move || {
             for news in target_news {
                 let woken = match news {
-                    TargetNews::Controlled(here) => Wake::Controlled(here),
+                    TargetNews::Controlled {
+                        here,
+                        peer,
+                        connection,
+                    } => Wake::Controlled {
+                        here,
+                        peer,
+                        connection,
+                    },
                     TargetNews::Arranged { from, position } => Wake::Arranged(from, position),
                     TargetNews::Group { members, by } => Wake::Group(members, by),
                     TargetNews::Hotkeys { lines, from } => Wake::Hotkeys(lines, from),
@@ -362,6 +378,9 @@ pub fn run(
         });
     }
     let mut in_control = InControl::default();
+    let mut focus_key = None;
+    // Only the source whose focus most recently arrived can move it away.
+    let mut incoming_focus = None;
     // Where the keyboard was before it came where it is: what the bring
     // the clipboard hotkey takes the clipboard from (#437).
     let mut came_from: Option<usize> = None;
@@ -579,6 +598,14 @@ pub fn run(
                 if let Some(link) = index.and_then(|index| peers[index].link.as_mut()) {
                     let _ = link.send(&Message::Focus { here: now_here });
                 }
+            }
+            incoming_focus = None;
+            let to = focus.and_then(|index| peers[index].key);
+            let from = std::mem::replace(&mut focus_key, to);
+            if from != to
+                && let Some(control) = &control
+            {
+                control.local_handoff(from.as_ref(), to.as_ref());
             }
         }
         // Asked for: the clipboard of the PC the keyboard just left comes
@@ -804,7 +831,26 @@ pub fn run(
                     pushed = edge_check.feed((dx, dy));
                 }
             }
-            Ok(Wake::Controlled(here)) => in_control.peer_says(here),
+            Ok(Wake::Controlled {
+                here,
+                peer,
+                connection,
+            }) => {
+                in_control.peer_says(here);
+                let sender = Some((peer, connection));
+                let changed = if here && incoming_focus != sender {
+                    incoming_focus = sender;
+                    true
+                } else if !here && incoming_focus == sender {
+                    incoming_focus = None;
+                    true
+                } else {
+                    false
+                };
+                if changed && let Some(control) = &control {
+                    control.peer_handoff(&peer, here);
+                }
+            }
             // These are handled below, once `act` no longer borrows the peers.
             Ok(Wake::Arranged(from, position)) => placed = Some((from, position)),
             Ok(Wake::Group(members, by)) => heard_map = Some((members, by)),
@@ -931,6 +977,13 @@ pub fn run(
             }
             Ok(Wake::Control(request)) if request.order == Order::Discover => {
                 let _ = request.reply.send(found_text(found.as_ref()));
+            }
+            Ok(Wake::Control(request)) if request.order == Order::PeerKeys => {
+                let known: Vec<_> = peers
+                    .iter()
+                    .filter_map(|peer| Some((&peer.name, crate::hex::encode(&peer.key?))))
+                    .collect();
+                let _ = request.reply.send(serde_json::json!(known).to_string());
             }
             Ok(Wake::Control(request)) if request.order == Order::Peers => {
                 asked_for_peers = Some(request.reply);

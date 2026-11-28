@@ -12,6 +12,11 @@ usage:
                                      without --to, uses the peers in config.toml
   mickey status [--waybar]           show where the focus is and which PCs are online;
                                      --waybar keeps printing JSON lines for a Waybar module
+  mickey events                      follow local focus events as JSON lines
+  mickey plugins list                list installed desktop plugins and the install directory
+  mickey plugins enable|disable <id> change whether a plugin runs on this PC
+  mickey plugins settings <id>       open the plugin's own configuration window
+  mickey peers --keys                list paired names and public keys as JSON
   mickey go <name>                   send the keyboard and mouse to that PC
   mickey home                        bring them back to this PC
   mickey switcher                    show the switcher window
@@ -53,6 +58,7 @@ pub enum Command {
     Monitors,
     /// Ask the running source for the PCs and their monitors.
     Peers,
+    PeerKeys,
     /// Ask the running Mickey for the PCs it hears on the network;
     /// `lines`: tab-separated, for the settings window.
     Discover {
@@ -88,6 +94,8 @@ pub enum Command {
     Status {
         waybar: bool,
     },
+    Events,
+    Plugins(String, Option<String>),
     /// An order for the running source: `go <name>`, `home` or `switcher`.
     Order(String),
     Forget {
@@ -113,6 +121,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         [command, flag] if command == "id" && flag == "--key" => Ok(Command::IdKey),
         [command] if command == "run" => Ok(Command::Run),
         [command] if command == "monitors" => Ok(Command::Monitors),
+        [command, flag] if command == "peers" && flag == "--keys" => Ok(Command::PeerKeys),
         [command] if command == "peers" => Ok(Command::Peers),
         [command, word] if command == "update" && word == "check" => Ok(Command::UpdateCheck),
         [command, word] if command == "update" && word == "status" => Ok(Command::UpdateStatus),
@@ -165,6 +174,17 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         }
         [command, name] if command == "go" => Ok(Command::Order(format!("go {name}"))),
         [command] if command == "status" => Ok(Command::Status { waybar: false }),
+        [cmd, action]
+            if cmd == "plugins" && matches!(action.as_str(), "list" | "host" | "start") =>
+        {
+            Ok(Command::Plugins(action.clone(), None))
+        }
+        [cmd, action, id]
+            if cmd == "plugins" && matches!(action.as_str(), "enable" | "disable" | "settings") =>
+        {
+            Ok(Command::Plugins(action.clone(), Some(id.clone())))
+        }
+        [command] if command == "events" => Ok(Command::Events),
         [command, flag] if command == "status" && flag == "--waybar" => {
             Ok(Command::Status { waybar: true })
         }

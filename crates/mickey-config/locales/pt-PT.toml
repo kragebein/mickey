@@ -6,6 +6,7 @@ name = "Mickey"
 tagline = "Um teclado e rato para todos os computadores"
 
 [tabs]
+plugins = "Extensões"
 this_pc = "Este computador"
 pcs = "Computadores"
 layout = "Disposição"
@@ -330,3 +331,8 @@ stage_space = "A verificar se há espaço"
 stage_rereading = "A reler o que já tinha chegado"
 stage_transferring = "A transferir"
 stage_paused = "Em pausa: o outro computador está fora de alcance"
+
+[plugins]
+directory = "Instale as pastas das extensões em"
+configure = "Configurar…"
+refresh = "Atualizar extensões"

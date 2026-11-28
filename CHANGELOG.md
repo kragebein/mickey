@@ -11,6 +11,8 @@ only: no arrows or emoji, which Mickey's font may not have.
 
 ## Unreleased
 
+- You can turn desktop plugins on or off and open their settings in the Plugins tab.
+
 - Coming back across a screen edge, the cursor stays where it came in:
   it could jump back to where it had left (thanks, EliasNote).
 - Files copied on another PC now arrive in Downloads/Mickey, where you

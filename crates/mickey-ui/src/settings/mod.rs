@@ -6,6 +6,7 @@ mod form;
 mod general;
 mod hotkeys;
 mod pcs;
+mod plugins;
 mod sound;
 mod this_pc;
 
@@ -40,6 +41,7 @@ pub struct Settings {
     pairing: Option<(String, Instant)>,
     drag: layout::Drag,
     tab: Tab,
+    plugins: Option<Result<serde_json::Value, String>>,
     message: String,
     /// A hotkey being recorded: its row, and where `mickey record` answers.
     recording: Option<(usize, std::sync::mpsc::Receiver<Result<String, String>>)>,
@@ -73,6 +75,7 @@ enum Tab {
     Layout,
     Hotkeys,
     Look,
+    Plugins,
 }
 
 impl Settings {
@@ -100,6 +103,7 @@ impl Settings {
             pairing: None,
             drag: layout::Drag::default(),
             tab: Tab::ThisPc,
+            plugins: None,
             mascot: None,
             recording: None,
             typing: None,
@@ -275,6 +279,13 @@ impl eframe::App for Settings {
                 theme::tab(
                     ui,
                     &mut self.tab,
+                    Tab::Plugins,
+                    icon::LINK,
+                    i18n::t("tabs.plugins"),
+                );
+                theme::tab(
+                    ui,
+                    &mut self.tab,
                     Tab::Look,
                     icon::PALETTE,
                     i18n::t("tabs.general"),
@@ -335,6 +346,7 @@ impl eframe::App for Settings {
                         Tab::Pcs => self.pcs_tab(ui),
                         Tab::Layout => self.layout_tab(ui, canvas),
                         Tab::Hotkeys => self.hotkeys_tab(ui),
+                        Tab::Plugins => self.plugins_tab(ui),
                         Tab::Look => self.general_tab(ui),
                     });
             });

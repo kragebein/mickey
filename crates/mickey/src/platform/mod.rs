@@ -45,3 +45,15 @@ pub fn hide_console(command: &mut std::process::Command) {
     #[cfg(not(windows))]
     let _ = command;
 }
+
+pub fn desktop_user() -> bool {
+    #[cfg(unix)]
+    // SAFETY: geteuid reads process credentials and takes no pointers.
+    {
+        unsafe { libc::geteuid() != 0 }
+    }
+    #[cfg(windows)]
+    {
+        acl::elevation() == Some(false)
+    }
+}

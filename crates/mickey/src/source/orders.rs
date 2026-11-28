@@ -38,6 +38,7 @@ pub(super) fn obey(
         },
         // The main loop answers these, since it knows the answers.
         Order::Peers
+        | Order::PeerKeys
         | Order::Discover
         | Order::History
         | Order::HistoryCopy(_)

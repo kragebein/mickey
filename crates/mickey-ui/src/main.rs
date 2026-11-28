@@ -224,6 +224,14 @@ fn cards(ui: &mut egui::Ui, choice: &Choice, width: f32) -> (Option<usize>, egui
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("start-plugins") {
+        return if mickey::run(&["plugins", "start"]).is_ok() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     // First: the logon task's starter needs no window, nor the language.
     #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some("start-mickey") {

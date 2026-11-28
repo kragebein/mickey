@@ -154,13 +154,20 @@ pub fn run(command: Command) -> Result<(), String> {
             }
             Ok(())
         }
-        Command::Peers => {
-            for line in control::request("peers")? {
+        Command::Peers | Command::PeerKeys => {
+            let query = if matches!(command, Command::PeerKeys) {
+                "peer-keys"
+            } else {
+                "peers"
+            };
+            for line in control::request(query)? {
                 println!("{}", line.map_err(|err| err.to_string())?);
             }
             Ok(())
         }
         Command::Status { waybar: true } => follow_for_waybar(),
+        Command::Plugins(action, id) => crate::plugins::run(&action, id.as_deref()),
+        Command::Events => follow_events(),
         Command::Status { waybar: false } => {
             let mut answer = control::request("status")?;
             let line = answer
@@ -390,6 +397,13 @@ fn run_from_config() -> Result<(), String> {
         .ok();
     // Even with no PCs listed yet: the group or a pairing brings them, and
     // the tray shows (peers are symmetric, PRD 0010).
+    if crate::platform::desktop_user()
+        && this_pc.controls_others
+        && config::path()?.with_file_name("enabled-plugins").is_dir()
+        && let Err(err) = crate::plugins::launch_host()
+    {
+        eprintln!("mickey: {err}");
+    }
     let source_wanted = this_pc.controls_others;
     if !source_wanted && !this_pc.controlled {
         return Err("[this_pc] says this PC neither controls others nor is controlled".into());
@@ -485,6 +499,29 @@ fn run_from_config() -> Result<(), String> {
             .join()
             .map_err(|_| "the target stopped unexpectedly".to_string())?
     }
+}
+
+fn follow_events() -> Result<(), String> {
+    use std::io::Write;
+
+    let mut lines = control::request("events")?;
+    let first = lines
+        .next()
+        .ok_or("Mickey did not open an event stream")?
+        .map_err(|err| err.to_string())?;
+    if first != control::EVENTS_READY {
+        return Err(first);
+    }
+    let mut out = std::io::stdout().lock();
+    for line in std::iter::once(Ok(first)).chain(lines) {
+        let line = line.map_err(|err| err.to_string())?;
+        match writeln!(out, "{line}").and_then(|()| out.flush()) {
+            Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
+            Err(err) => return Err(err.to_string()),
+            Ok(()) => {}
+        }
+    }
+    Ok(())
 }
 
 /// Prints a Waybar line now and after every change, for as long as Waybar

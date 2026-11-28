@@ -82,6 +82,7 @@ Section "Mickey"
   nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="Mickey" dir=in action=allow program="$INSTDIR\mickey.exe" profile=private'
 
   CreateDirectory "$SMPROGRAMS\Mickey"
+  CreateShortcut "$SMSTARTUP\Mickey plugins.lnk" "$INSTDIR\mickey-ui.exe" "start-plugins"
   CreateShortcut "$SMPROGRAMS\Mickey\Mickey settings.lnk" "$INSTDIR\mickey-ui.exe" "settings"
   CreateShortcut "$SMPROGRAMS\Mickey\Uninstall Mickey.lnk" "$INSTDIR\uninstall.exe"
 
@@ -104,6 +105,7 @@ Section "Mickey"
 SectionEnd
 
 Section "Uninstall"
+  Delete "$SMSTARTUP\Mickey plugins.lnk"
   nsExec::Exec '"$SYSDIR\taskkill.exe" /im mickey.exe /f'
   nsExec::Exec '"$SYSDIR\taskkill.exe" /im mickey-ui.exe /f'
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Mickey"

@@ -8,6 +8,7 @@ name = "Mickey"
 tagline = "One keyboard and mouse for all your PCs"
 
 [tabs]
+plugins = "Plugins"
 this_pc = "This PC"
 pcs = "PCs"
 layout = "Layout"
@@ -329,3 +330,8 @@ stage_space = "Checking there is room"
 stage_rereading = "Reading again what arrived before"
 stage_transferring = "Transferring"
 stage_paused = "Paused: the other PC is out of reach"
+
+[plugins]
+directory = "Install plugin folders in"
+configure = "Configure…"
+refresh = "Refresh plugins"

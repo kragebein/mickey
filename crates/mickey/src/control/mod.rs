@@ -8,6 +8,7 @@
 //! ```text
 //! status       →  one status line, then the connection closes
 //! follow       →  a status line now and one more after every change
+//! events      →  a versioned JSON line, then live focus events
 //! go <name>    →  `ok: …` or `error: …` (focus to that PC)
 //! home         →  `ok: …` (focus back to this PC)
 //! switcher     →  `ok: …` or `error: …` (show the switcher window)
@@ -31,6 +32,8 @@ use std::time::{Duration, Instant};
 
 /// A follower that stops reading is dropped instead of slowing the source.
 const WRITE_TIMEOUT: Duration = Duration::from_millis(200);
+const MAX_EVENT_FOLLOWERS: usize = 8;
+pub const EVENTS_READY: &str = r#"{"version":1,"event":"ready"}"#;
 /// A client that connects and says nothing is dropped too.
 const READ_TIMEOUT: Duration = Duration::from_secs(1);
 /// The longest line a client may send: the token, or a request.
@@ -49,6 +52,7 @@ pub enum Order {
     Switcher,
     /// Not a move: the answer is `mickey_config::peers::Peers` as text.
     Peers,
+    PeerKeys,
     /// Not a move: the PCs found on the network, one per line.
     Discover,
     /// Not a move: the clipboard history, one entry per line.
@@ -405,7 +409,46 @@ pub fn source_running() -> bool {
 
 /// The source's end: publish a status whenever it changes.
 pub struct Control {
-    updates: Sender<Status>,
+    updates: Sender<Publication>,
+}
+
+enum Publication {
+    Status(Status),
+    FollowEvents(Stream),
+    Event(FocusEvent),
+}
+
+#[derive(Clone)]
+pub(super) enum FocusEvent {
+    Local {
+        from: Option<[u8; 32]>,
+        to: Option<[u8; 32]>,
+    },
+    Peer {
+        key: [u8; 32],
+        here: bool,
+    },
+}
+
+impl FocusEvent {
+    pub(super) fn line(&self) -> String {
+        let event = match self {
+            Self::Local { from, to } => {
+                let pc = |key: &[u8; 32]| crate::hex::encode(key);
+                serde_json::json!({
+                    "version": 1, "event": "local_handoff",
+                    "from": from.as_ref().map(pc), "to": to.as_ref().map(pc)
+                })
+            }
+            Self::Peer { key, here } => {
+                let event = if *here { "peer_entered" } else { "peer_left" };
+                serde_json::json!({
+                    "version": 1, "event": event, "peer": crate::hex::encode(key)
+                })
+            }
+        };
+        format!("{event}\n")
+    }
 }
 
 impl Control {
@@ -428,8 +471,9 @@ impl Control {
         let (followers_in, followers) = mpsc::channel();
         let (updates, updates_out) = mpsc::channel();
         let shared = Arc::clone(&latest);
+        let register = updates.clone();
         crate::threads::spawn("control accept", move || {
-            accept(listener, &shared, &followers_in, &requests)
+            accept(listener, &shared, &followers_in, &register, &requests)
         });
         crate::threads::spawn("control publish", move || {
             publish(updates_out, followers, &latest)
@@ -439,7 +483,22 @@ impl Control {
 
     pub fn publish(&self, status: Status) {
         // Only fails if the publisher thread is gone; then nobody listens.
-        let _ = self.updates.send(status);
+        let _ = self.updates.send(Publication::Status(status));
+    }
+
+    pub fn local_handoff(&self, from: Option<&[u8; 32]>, to: Option<&[u8; 32]>) {
+        self.handoff(FocusEvent::Local {
+            from: from.copied(),
+            to: to.copied(),
+        });
+    }
+
+    pub fn peer_handoff(&self, peer: &[u8; 32], here: bool) {
+        self.handoff(FocusEvent::Peer { key: *peer, here });
+    }
+
+    fn handoff(&self, event: FocusEvent) {
+        let _ = self.updates.send(Publication::Event(event));
     }
 }
 
@@ -474,6 +533,7 @@ fn accept<T: From<Request>>(
     listener: endpoint::Listener,
     latest: &Mutex<Option<Status>>,
     followers: &Sender<Stream>,
+    publications: &Sender<Publication>,
     requests: &Sender<T>,
 ) {
     for stream in listener.incoming() {
@@ -507,10 +567,14 @@ fn accept<T: From<Request>>(
                 }
                 let _ = followers.send(stream);
             }
+            "events" => {
+                let _ = publications.send(Publication::FollowEvents(stream));
+            }
             other => {
                 let order = match other.split_once(' ') {
                     _ if other == "home" => Some(Order::Home),
                     _ if other == "switcher" => Some(Order::Switcher),
+                    _ if other == "peer-keys" => Some(Order::PeerKeys),
                     _ if other == "peers" => Some(Order::Peers),
                     _ if other == "discover" => Some(Order::Discover),
                     _ if other == "history" => Some(Order::History),
@@ -557,16 +621,43 @@ fn accept<T: From<Request>>(
 }
 
 fn publish(
-    updates: Receiver<Status>,
+    updates: Receiver<Publication>,
     new_followers: Receiver<Stream>,
     latest: &Mutex<Option<Status>>,
 ) {
     let mut followers: Vec<Stream> = Vec::new();
-    for status in updates {
-        *latest.lock_anyway() = Some(status.clone());
-        followers.extend(new_followers.try_iter());
-        let line = format!("{}\n", status.to_line());
-        followers.retain_mut(|stream| stream.write_all(line.as_bytes()).is_ok());
+    let mut extensions: Vec<Stream> = Vec::new();
+    for publication in updates {
+        match publication {
+            Publication::Status(status) => {
+                *latest.lock_anyway() = Some(status.clone());
+                followers.extend(new_followers.try_iter());
+                let line = format!("{}\n", status.to_line());
+                followers.retain_mut(|stream| stream.write_all(line.as_bytes()).is_ok());
+            }
+            Publication::FollowEvents(mut stream) => {
+                // Discard disconnected clients even when focus has not moved.
+                let ready = format!("{EVENTS_READY}\n");
+                extensions.retain_mut(|client| {
+                    client
+                        .write_all(b"{\"version\":1,\"event\":\"ping\"}\n")
+                        .is_ok()
+                });
+                if extensions.len() < MAX_EVENT_FOLLOWERS {
+                    if stream.write_all(ready.as_bytes()).is_ok() {
+                        extensions.push(stream);
+                    }
+                } else {
+                    let _ = writeln!(stream, "error: too many event subscribers");
+                }
+            }
+            Publication::Event(event) => {
+                if !extensions.is_empty() {
+                    let line = event.line();
+                    extensions.retain_mut(|stream| stream.write_all(line.as_bytes()).is_ok());
+                }
+            }
+        }
     }
 }
 
@@ -701,6 +792,27 @@ mod tests {
         };
         control.publish(home.clone());
         assert_eq!(follow.next().unwrap().unwrap(), home.to_line());
+
+        let mut events = request_at(&Endpoint::at(path.clone()), "events").unwrap();
+        assert_eq!(events.next().unwrap().unwrap(), EVENTS_READY);
+        let peer = [1; 32];
+        control.local_handoff(None, Some(&peer));
+        control.local_handoff(Some(&peer), None);
+        control.peer_handoff(&peer, true);
+        control.peer_handoff(&peer, false);
+        let key = crate::hex::encode(&peer);
+        for expected in [
+            serde_json::json!({"version": 1, "event": "local_handoff", "from": null, "to": key}),
+            serde_json::json!({"version": 1, "event": "local_handoff", "from": key, "to": null}),
+            serde_json::json!({"version": 1, "event": "peer_entered", "peer": key}),
+            serde_json::json!({"version": 1, "event": "peer_left", "peer": key}),
+        ] {
+            let line = events.next().unwrap().unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&line).unwrap(),
+                expected
+            );
+        }
 
         let mut bad = request_at(&Endpoint::at(path.clone()), "dance").unwrap();
         assert!(bad.next().unwrap().unwrap().starts_with("error"));

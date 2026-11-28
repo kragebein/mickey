@@ -265,7 +265,11 @@ pub(super) fn serve_source(
                 } else {
                     emit::park();
                 }
-                let _ = target_news.send(source::TargetNews::Controlled(here));
+                let _ = target_news.send(source::TargetNews::Controlled {
+                    here,
+                    peer: peer_key,
+                    connection: this,
+                });
                 Ok(())
             }
             transport::Effect::Arranged(position) => {

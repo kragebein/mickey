@@ -6,6 +6,7 @@ name = "Mickey"
 tagline = "Um teclado e mouse para todos os seus PCs"
 
 [tabs]
+plugins = "Plugins"
 this_pc = "Este PC"
 pcs = "PCs"
 layout = "Disposição"
@@ -329,3 +330,8 @@ stage_space = "Conferindo se há espaço"
 stage_rereading = "Relendo o que já tinha chegado"
 stage_transferring = "Transferindo"
 stage_paused = "Pausado: o outro PC está fora de alcance"
+
+[plugins]
+directory = "Instale as pastas dos plugins em"
+configure = "Configurar…"
+refresh = "Atualizar plugins"

@@ -119,14 +119,13 @@ impl FocusMachine {
                     act(Action::Send(peer, out));
                 });
                 match fired {
-                    // Already there.
-                    Some(Trigger::Go(target)) if target == peer => {}
-                    Some(Trigger::Go(target)) => {
-                        if online.get(target) == Some(&true) {
-                            self.go_home(&mut act);
-                            self.focus = Focus::WaitingForKeysUp(target);
-                        }
+                    Some(Trigger::Go(target))
+                        if target != peer && online.get(target) == Some(&true) =>
+                    {
+                        self.go_home(&mut act);
+                        self.focus = Focus::WaitingForKeysUp(target);
                     }
+                    Some(Trigger::Go(_)) => {}
                     Some(Trigger::Home) => self.go_home(&mut act),
                     Some(trigger @ (Trigger::Forward | Trigger::Back)) => {
                         self.go_home(&mut act);

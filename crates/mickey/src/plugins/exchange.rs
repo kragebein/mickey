@@ -69,6 +69,37 @@ pub fn cli(id: &str, peer: &[u8; 32]) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn snapshot_arrives_over_the_encrypted_data_link() {
+        use crate::{clipboard::sync, net::group, test_util::link_pair};
+        let (mut sender, receiver) = link_pair();
+        let peer = *receiver.peer_key();
+        let target = std::thread::spawn(move || {
+            let _ = sync::answer(
+                receiver,
+                || None,
+                || Err("unused".into()),
+                |_| {},
+                |kind, text| {
+                    if kind == group::PLUGIN_STATE {
+                        receive(peer, text)
+                    }
+                },
+                || true,
+                None,
+            );
+        });
+        sender
+            .send_bulk(&group::tagged(
+                group::PLUGIN_STATE,
+                "kvm\n{\"monitors\":[1,2]}",
+            ))
+            .unwrap();
+        drop(sender);
+        target.join().unwrap();
+        assert_eq!(latest(peer, "kvm"), r#"{"monitors":[1,2]}"#);
+    }
+
+    #[test]
     fn snapshots_are_scoped_to_authenticated_sender_and_plugin() {
         receive([1; 32], "example\n{\"value\":1}");
         assert_eq!(latest([1; 32], "example"), r#"{"value":1}"#);

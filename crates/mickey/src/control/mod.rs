@@ -53,6 +53,11 @@ pub enum Order {
     /// Not a move: the answer is `mickey_config::peers::Peers` as text.
     Peers,
     PeerKeys,
+    PluginExchange {
+        id: String,
+        peer: [u8; 32],
+        state: String,
+    },
     /// Not a move: the PCs found on the network, one per line.
     Discover,
     /// Not a move: the clipboard history, one entry per line.
@@ -507,9 +512,13 @@ impl Control {
 /// so one client never holds up the others (each read still waits at most
 /// `READ_TIMEOUT`).
 fn read_line_by(reader: &mut impl BufRead, deadline: Instant) -> Option<String> {
+    read_limited_line(reader, deadline, MAX_LINE)
+}
+
+fn read_limited_line(reader: &mut impl BufRead, deadline: Instant, limit: usize) -> Option<String> {
     let mut line = Vec::new();
     loop {
-        if Instant::now() > deadline || line.len() > MAX_LINE {
+        if Instant::now() > deadline || line.len() > limit {
             return None;
         }
         let chunk = reader.fill_buf().ok()?;
@@ -525,7 +534,7 @@ fn read_line_by(reader: &mut impl BufRead, deadline: Instant) -> Option<String> 
         line.extend_from_slice(chunk);
         reader.consume(read);
     }
-    (line.len() <= MAX_LINE).then_some(())?;
+    (line.len() <= limit).then_some(())?;
     String::from_utf8(line).ok()
 }
 
@@ -548,6 +557,16 @@ fn accept<T: From<Request>>(
         let Some(request) = read_line_by(&mut reader, deadline) else {
             continue;
         };
+        let plugin_order = request.strip_prefix("plugin-state ").and_then(|header| {
+            let (id, key) = header.split_once(' ')?;
+            let peer = crate::hex::decode_key(key)?;
+            let state = read_limited_line(&mut reader, deadline, crate::plugins::exchange::LIMIT)?;
+            crate::plugins::exchange::valid(id, &state).then(|| Order::PluginExchange {
+                id: id.into(),
+                peer,
+                state,
+            })
+        });
         drop(reader);
         let mut stream = stream;
         let status = latest.lock_anyway().clone();
@@ -572,6 +591,7 @@ fn accept<T: From<Request>>(
             }
             other => {
                 let order = match other.split_once(' ') {
+                    Some(("plugin-state", _)) => plugin_order,
                     _ if other == "home" => Some(Order::Home),
                     _ if other == "switcher" => Some(Order::Switcher),
                     _ if other == "peer-keys" => Some(Order::PeerKeys),

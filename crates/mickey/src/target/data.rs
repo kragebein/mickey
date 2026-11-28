@@ -140,6 +140,7 @@ fn on_payload(
     shown: &Shown,
 ) {
     match kind {
+        group::PLUGIN_STATE => crate::plugins::exchange::receive(by, text),
         group::KIND => match group::decode(text, from) {
             Ok(members) => {
                 let _ = target_news.send(source::TargetNews::Group { members, by });

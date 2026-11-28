@@ -54,3 +54,10 @@ PC (the default configuration also allows it to receive input).
 
 The [KVM Switch plugin](../plugins/monitor-input/README.md) is a complete
 example with native Windows and Linux backends and a separate settings window.
+Plugins can exchange a small JSON object with a paired PC using
+`mickey plugins exchange <plugin-id> <peer-public-key>`. Write one compact
+JSON object (up to 16 KiB) to stdin. The command queues it on the encrypted
+peer data link and prints the last object received from that peer for the
+same ID, or `null` if none arrived within 35 seconds. The reply can predate
+the outgoing message. Publish periodically while enabled for discovery and
+reconnects. An older peer ignores the message.

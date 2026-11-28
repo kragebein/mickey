@@ -43,6 +43,8 @@ pub const VERSION: u8 = 23;
 /// close the link). A capability, not a version: builds of one version
 /// differ while it is being made.
 pub const TRANSFERS: u8 = 24;
+/// One plugin snapshot, addressed to the authenticated PC on this data link.
+pub const PLUGIN_STATE: u8 = 25;
 
 /// Whether `ip` is on a local network: private IPv4 ranges, link-local,
 /// the 100.64.0.0/10 range VPNs such as Tailscale use, IPv6 unique-local

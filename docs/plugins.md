@@ -62,3 +62,5 @@ peer data link and prints the last object received from that peer for the
 same ID, or `null` if none arrived within 35 seconds. The reply can predate
 the outgoing message. Publish periodically while enabled for discovery and
 reconnects. An older peer ignores the message.
+
+The [Microphone Sharing plugin](../plugins/microphone/README.md) exchanges device choices and stream keys. Its live microphone audio travels over a separate encrypted UDP stream.

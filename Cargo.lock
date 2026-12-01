@@ -1853,6 +1853,7 @@ dependencies = [
  "libc",
  "libpulse-binding",
  "libpulse-simple-binding",
+ "mickey-audio",
  "mickey-config",
  "png",
  "reis",
@@ -1869,12 +1870,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "mickey-audio"
+version = "0.1.0"
+dependencies = [
+ "snow",
+]
+
+[[package]]
 name = "mickey-config"
 version = "0.6.0"
 dependencies = [
  "serde",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "mickey-microphone"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "libc",
+ "mickey-audio",
+ "mickey-config",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "wasapi",
 ]
 
 [[package]]

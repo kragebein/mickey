@@ -12,11 +12,11 @@
 //!   (mode *Listener*), records, seals and sends. Silence is not sent.
 
 mod drift;
-pub mod jitter;
+pub use mickey_audio::jitter;
 mod rate;
 pub mod sound;
 pub mod speakers;
-pub mod wire;
+pub use mickey_audio::wire;
 
 use crate::audio::drift::Drift;
 use crate::audio::jitter::{Jitter, Turn};

@@ -418,10 +418,9 @@ Manage desktop plugins under Settings → Plugins. [Package format and event API
   threat protection → Protection history* open the item and choose
   *Allow on device*, or add `C:\Program Files\Mickey` to Defender's
   exclusions. Signing has been applied for ([Coming soon](#coming-soon)).
-- **Shared sound** is stereo and local-network only; microphones and
-  cameras do not cross (they would need a virtual device, on Windows a
-  driver). Linux needs PipeWire or PulseAudio, which every current
-  desktop has.
+- **Shared sound** sends stereo playback over the local network. Linux needs
+  PipeWire or PulseAudio. The optional [Microphone Sharing plugin](plugins/microphone/README.md)
+  forwards a selected headset microphone between Windows and Linux when both PCs opt in.
 
 ## Security
 

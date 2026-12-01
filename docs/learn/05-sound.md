@@ -27,7 +27,7 @@ sends its sound there, each at its own volume.
 
 [`audio/mod.rs:209`](../../crates/mickey/src/audio/mod.rs#L209) `Sending::start`
 picks a random stream id and ChaCha20-Poly1305 key
-([`audio/wire.rs:44`](../../crates/mickey/src/audio/wire.rs#L44)) and
+([`audio/wire.rs:44`](../../crates/mickey-audio/src/wire.rs#L44)) and
 hands them to the listener as kind 22 over the **data link**, which is
 already encrypted and authenticated. It repeats every 2 s, in case the
 data link was not open yet.
@@ -61,10 +61,10 @@ loop:
    speakers' one, and the two-PC test recorded silence.
 2. All zeros? Skip it ([`audio/mod.rs:268`](../../crates/mickey/src/audio/mod.rs#L268)):
    silence is never sent.
-3. [`audio/wire.rs:97`](../../crates/mickey/src/audio/wire.rs#L97) `seal`:
+3. [`audio/wire.rs:97`](../../crates/mickey-audio/src/wire.rs#L97) `seal`:
    `[version | stream id | counter]` in the clear but authenticated, then
    the PCM sealed with the **counter as the nonce**. 989 bytes, asserted to
-   fit under any MTU ([`:29`](../../crates/mickey/src/audio/wire.rs#L29)).
+   fit under any MTU ([`:29`](../../crates/mickey-audio/src/wire.rs#L29)).
 4. `send_to` over UDP to the listener's port 4244.
 
 **Why UDP, and why not Noise's own stream?** TCP retransmits a lost
@@ -82,10 +82,10 @@ one costs 5 ms, never a stall.
 - [`audio/mod.rs:79`](../../crates/mickey/src/audio/mod.rs#L79) `receive` drops a
   datagram unless its stream id has a key **and** it comes from the
   address that sent the key.
-- [`audio/wire.rs:138`](../../crates/mickey/src/audio/wire.rs#L138)
+- [`audio/wire.rs:138`](../../crates/mickey-audio/src/wire.rs#L138)
   `open`: checks the counter is fresh, decrypts, and only then marks it
-  seen ([`fresh`](../../crates/mickey/src/audio/wire.rs#L158),
-  [`mark`](../../crates/mickey/src/audio/wire.rs#L169)): a 64-bit mask of
+  seen ([`fresh`](../../crates/mickey-audio/src/wire.rs#L158),
+  [`mark`](../../crates/mickey-audio/src/wire.rs#L169)): a 64-bit mask of
   the last 64 counters. A replay, or anything more than 64 behind, is
   dropped. Forged counters cannot push real ones out, since only an
   authentic datagram moves the window.
@@ -98,9 +98,9 @@ wants exactly one every 5 ms.
 - [`audio/mod.rs:157`](../../crates/mickey/src/audio/mod.rs#L157) `play`: one
   thread per sending PC, its own playback stream, so the system mixer
   shows each PC with its own slider. It ends after 250 ms of nothing.
-- [`audio/jitter.rs:53`](../../crates/mickey/src/audio/jitter.rs#L53) `push` puts a
+- [`audio/jitter.rs:53`](../../crates/mickey-audio/src/jitter.rs#L53) `push` puts a
   datagram in slot `counter % 64`.
-- [`audio/jitter.rs:69`](../../crates/mickey/src/audio/jitter.rs#L69) `pull`: starts
+- [`audio/jitter.rs:69`](../../crates/mickey-audio/src/jitter.rs#L69) `pull`: starts
   once 2 are in hand (10 ms). A missing one plays as 5 ms of silence and
   the target grows by one (up to 16, 80 ms); after 2000 calm turns (10 s)
   it gives one back by skipping ahead.
@@ -128,8 +128,8 @@ cargo test -p mickey jitter
 cargo test -p mickey a_replay_is_refused_and_late_ones_still_play
 ```
 
-Read [`audio/jitter.rs:185`](../../crates/mickey/src/audio/jitter.rs#L185)
-(a lost datagram) and [`:223`](../../crates/mickey/src/audio/jitter.rs#L223)
+Read [`audio/jitter.rs:185`](../../crates/mickey-audio/src/jitter.rs#L185)
+(a lost datagram) and [`:223`](../../crates/mickey-audio/src/jitter.rs#L223)
 (a calm network gives the delay back): each is a little timeline you can
 follow on paper.
 

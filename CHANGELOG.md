@@ -11,6 +11,8 @@ only: no arrows or emoji, which Mickey's font may not have.
 
 ## Unreleased
 
+- The optional Microphone Sharing plugin lets a headset on either paired PC serve as the other PC’s game microphone. Both PCs must opt in.
+
 - The optional KVM Switch plugin switches shared monitors when you move between two PCs. Set up their inputs from either PC.
 
 - You can turn desktop plugins on or off and open their settings in the Plugins tab.

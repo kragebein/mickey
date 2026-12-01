@@ -77,7 +77,7 @@ speakers stay silent the whole time.
 
 ## Non-Goals
 
-- Microphone and camera (each needs a virtual device; on Windows a driver).
+- Microphone and camera are outside shared speaker audio. The optional [Microphone Sharing plugin](../../plugins/microphone/README.md) handles microphone forwarding with separate consent on each PC.
 - Audio over the internet.
 - Surround (stereo only), and per-app routing.
 

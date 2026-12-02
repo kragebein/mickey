@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/mickey", "crates/mickey-audio", "crates/mickey-config", "crates/mickey-ui", "plugins/monitor-input", "plugins/microphone"]
+members = ["crates/mickey", "crates/mickey-audio", "crates/mickey-config", "crates/mickey-ui", "plugins/monitor-input", "plugins/microphone", "plugins/usb-port"]
 default-members = ["crates/mickey", "crates/mickey-audio", "crates/mickey-config", "crates/mickey-ui"]
 resolver = "2"
 

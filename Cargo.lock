@@ -1925,6 +1925,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mickey-usb-port"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "mickey-config",
+ "serde",
+ "serde_json",
+ "snow",
+ "tempfile",
+]
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

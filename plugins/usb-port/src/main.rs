@@ -82,19 +82,21 @@ fn ask(args: &[&str], data: Option<&[u8]>) -> Result<String> {
 fn os(args: &[&str]) -> Result<String> {
     #[cfg(windows)]
     {
-        // Windows PowerShell needs a UTF-8 BOM when executing the embedded script.
-        let f = tempfile::Builder::new()
+        use std::io::Write;
+        let mut script = tempfile::Builder::new()
             .suffix(".ps1")
             .tempfile()
             .map_err(|e| e.to_string())?;
-        fs::write(
-            f.path(),
-            [b"\xef\xbb\xbf".as_slice(), include_bytes!("windows.ps1")].concat(),
-        )
-        .map_err(|e| e.to_string())?;
+        // Windows PowerShell reads UTF-8 scripts with a BOM. Close the writer
+        // before -File opens the script, and retain its path until the child exits.
+        script
+            .write_all(b"\xef\xbb\xbf")
+            .and_then(|()| script.write_all(include_bytes!("windows.ps1")))
+            .map_err(|e| e.to_string())?;
+        let script_path = script.into_temp_path();
         let mut c = cmd("powershell.exe");
         c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(f.path())
+            .arg(script_path.as_os_str())
             .env("MICKEY_USB_ARGS", serde_json::to_string(args).unwrap());
         mickey_config::process::query(&mut c, None, Duration::from_secs(90))
     }
@@ -113,6 +115,14 @@ fn os(args: &[&str]) -> Result<String> {
         let _ = args;
         Err("USB sharing requires Windows or Linux".into())
     }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn powershell_can_open_the_embedded_adapter() {
+    // Exercise the real launcher without enumerating or changing USB devices.
+    let error = os(&["unknown-operation"]).unwrap_err();
+    assert!(error.contains("Unknown USB operation"), "{error}");
 }
 fn ports() -> Result<Vec<Port>> {
     serde_json::from_str(&os(&["ports"])?).map_err(|e| e.to_string())

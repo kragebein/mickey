@@ -259,6 +259,9 @@ impl Relay {
                         Err(e) => return Err(e.to_string()),
                     }
                 };
+                // Winsock inherits the listener's nonblocking mode. Only accept()
+                // is polled; the handshake and both USB stream pumps wait for I/O.
+                io(stream.set_nonblocking(false))?;
                 session
                     .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
                     .map_err(|_| "Offer withdrawn")?;
@@ -361,7 +364,6 @@ mod tests {
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
         driver.write_all(&expected).unwrap();
-        driver.write_all(b"request").unwrap();
         native.set_nonblocking(true).unwrap();
         let deadline = Instant::now() + Duration::from_secs(3);
         let mut backend = loop {
@@ -375,17 +377,24 @@ mod tests {
                 Err(e) => panic!("{e}"),
             }
         };
+        backend.set_nonblocking(false).unwrap();
         backend
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();
-        let mut received = [0; 47];
+        let mut received = [0; 40];
         backend.read_exact(&mut received).unwrap();
-        assert_eq!(&received[..40], expected);
-        assert_eq!(&received[40..], b"request");
-        backend.write_all(b"reply").unwrap();
-        let mut reply = [0; 5];
+        assert_eq!(received, expected);
+        // A real driver sends no transfers until usbipd replies to the import.
+        thread::sleep(Duration::from_millis(50));
+        let import_ok = [0x01, 0x11, 0, 3, 0, 0, 0, 0];
+        backend.write_all(&import_ok).unwrap();
+        let mut reply = [0; 8];
         driver.read_exact(&mut reply).unwrap();
-        assert_eq!(&reply, b"reply");
+        assert_eq!(reply, import_ok);
+        driver.write_all(b"request").unwrap();
+        let mut transfer = [0; 7];
+        backend.read_exact(&mut transfer).unwrap();
+        assert_eq!(&transfer, b"request");
         assert!(!host.withdraw_unused());
     }
 
